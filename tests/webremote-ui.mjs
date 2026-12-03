@@ -165,6 +165,9 @@ try {
   state.automation={enabled:true,engine:'go',status:'AUTOMATION_FAILED',error:'Automatic retry stopped'};
   await page.waitForFunction(()=>document.querySelector('#device-automation').textContent==='Automatic retry stopped');
   check(true,'automation failure shows its reason instead of claiming Standard selected');
+  state.automation={enabled:true,engine:'go',status:'ANNOUNCE_WAKE'};
+  await page.waitForFunction(()=>document.querySelector('#device-automation').textContent==='Woken by an announcement: mode left as it is');
+  check(true,'a wake by an announcement says the mode is left as it is');
   state.automation={enabled:true,engine:'go',status:'SMART_KEPT_THIS_WAKE',remembered_mode:'Smart'};
   await page.waitForFunction(()=>document.querySelector('#device-automation').textContent==='Smart Mode kept after wake · next wake: Smart');
   check(true,'remembered Smart Mode is kept and named in device details');

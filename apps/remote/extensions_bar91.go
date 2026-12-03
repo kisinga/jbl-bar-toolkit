@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"time"
 
 	"jbl-bar-toolkit/remote/internal/display"
 	"jbl-bar-toolkit/remote/internal/extension"
@@ -20,6 +21,7 @@ var bar91ActionAliases = map[string]string{
 	"display_clock": "bar91.display-clock.set",
 	"reboot":        "bar91.system.reboot",
 	"timer_start":   "bar91.timer.start", "timer_cancel": "bar91.timer.cancel", "timer_extend": "bar91.timer.extend",
+	"announce": "bar91.announce.play",
 }
 
 // Model composition is explicit. A future family backend registers only the
@@ -39,6 +41,9 @@ func (r *remote) registerBar91Extensions() error {
 		return err
 	}
 	if err := r.registerReboot(); err != nil {
+		return err
+	}
+	if err := r.registerAnnounce(); err != nil {
 		return err
 	}
 	eq := func(action string) extension.Handler[state] {
@@ -120,10 +125,16 @@ func (r *remote) registerBar91Extensions() error {
 }
 
 func extensionParameters(data json.RawMessage, target any) error {
+	return extensionParametersUpTo(data, target, 256)
+}
+
+// extensionParametersUpTo is extensionParameters for an action whose
+// parameters may be longer (an announcement's address).
+func extensionParametersUpTo(data json.RawMessage, target any, limit int) error {
 	if len(data) == 0 {
 		return nil
 	}
-	if len(data) > 256 || len(bytes.TrimSpace(data)) == 0 || bytes.TrimSpace(data)[0] != '{' {
+	if len(data) > limit || len(bytes.TrimSpace(data)) == 0 || bytes.TrimSpace(data)[0] != '{' {
 		return errors.New("extension parameters must be an object")
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
@@ -204,6 +215,76 @@ func (r *remote) registerDisplayClock() error {
 
 // registerTimers adds timers on the front display (timer.go), built on the
 // display messages.
+// registerAnnounce adds announcements (announce.go). The action only queues
+// the sound and returns: the announcer plays it in the background, and its
+// progress shows in the state (status playing, then waiting, restoring).
+func (r *remote) registerAnnounce() error {
+	r.announcer = newAnnouncer(r.announcePorts())
+	return r.extensions.Register(extension.Module[state]{
+		Descriptor: extension.Descriptor{ID: "bar91.announce", Name: "Announcements", Model: "bar91", Included: true, Experimental: true},
+		Actions: map[string]extension.Handler[state]{
+			"bar91.announce.play": func(ctx context.Context, data json.RawMessage) (state, error) {
+				request, err := parseAnnounce(data)
+				if err == nil && r.device == nil {
+					err = errors.New("announcements unavailable: the remote does not run on the soundbar")
+				}
+				if err == nil {
+					err = r.announcer.Enqueue(request)
+				}
+				return r.backend.snapshot(), err
+			},
+		},
+		Run:     r.announcer.Run,
+		Project: func(state) any { return r.announcer.Status() },
+	})
+}
+
+// announcePorts plays announcements on the bar (announce.go).
+func (r *remote) announcePorts() announcePorts {
+	snapshot := func() state {
+		if r.device == nil {
+			return state{}
+		}
+		return r.device.snapshot()
+	}
+	return announcePorts{
+		snapshot: snapshot,
+		hold: func(ctx context.Context, limit time.Duration) (func(), func(string), bool) {
+			return r.holdFor(ctx, "Announcement", limit)
+		},
+		busy: func(ctx context.Context, limit time.Duration) (func(), bool) {
+			return lockWithin(ctx, &castSoundBusy, limit)
+		},
+		play: func(ctx context.Context, media castSound, prepare func()) error {
+			return castPlayURL(ctx, media, 0, prepare)
+		},
+		waitPowerOn: r.waitPowerOn,
+		raise:       func(ctx context.Context, minimum int) volumeChange { return r.barVolume().raise(ctx, minimum) },
+		restore: func(ctx context.Context, action, input string, volume volumeChange) bool {
+			ops := barRestoreOps{
+				what: "the announcement",
+				hold: func(ctx context.Context) (func(), func(string), bool) {
+					return r.holdFor(ctx, "Announcement", time.Until(deadlineOf(ctx)))
+				},
+				volume:   func(ctx context.Context) { r.barVolume().restore(ctx, volume) },
+				snapshot: snapshot,
+				action:   func(ctx context.Context, a string) error { _, e := r.device.action(ctx, a); return e },
+				sleep:    func(ctx context.Context, d time.Duration) { sleepCtx(ctx, d) },
+			}
+			return ops.restore(ctx, action, input)
+		},
+		quiet: func(wake, eq bool) {
+			r.announceWake.Store(wake)
+			if r.device != nil {
+				r.device.announcing.Store(eq)
+			}
+		},
+		sleep:   sleepCtx,
+		publish: func() { r.feed.publish(r.backend.snapshot()) },
+		logf:    displayLog,
+	}
+}
+
 func (r *remote) registerTimers() error {
 	r.timers = newTimerManager(r.display, r.displayPort, displayLog)
 	r.timers.sound = r.playTimerSound

@@ -82,16 +82,29 @@ func timerChime() []byte {
 	return b.Bytes()
 }
 
-// castPlayConnection launches the Default Media Receiver on an open Cast
+// castSound is a sound for the bar's Cast receiver: a URL it fetches itself.
+type castSound struct {
+	URL, ContentType, Title string
+	// Started, if set, is called once, when the receiver first reports the
+	// sound playing.
+	Started func()
+}
+
+// castPlayConnection plays the timer chime (castPlayMedia).
+func castPlayConnection(conn net.Conn, url, contentType string, ringFor time.Duration, prepare func()) error {
+	return castPlayMedia(conn, castSound{URL: url, ContentType: contentType, Title: "Timer"}, ringFor, prepare)
+}
+
+// castPlayMedia launches the Default Media Receiver on an open Cast
 // connection, calls prepare (it raises the volume) and waits for it, then
-// loads url and plays it again each time it finishes until ringFor has
-// passed. The chime thus starts at its volume: during the sound, any key
+// loads the media and plays it again each time it finishes until ringFor has
+// passed (once with ringFor 0). The chime thus starts at its volume: during the sound, any key
 // stops the alarm (owner's choice, 10 Nov 2026). Heartbeats are answered
 // meanwhile by a reader of its own. errCastSoundFailed means the receiver
 // refused or could not fetch the media (the caller may try another
 // address); the caller bounds the time with the connection deadline and
 // stops early by closing the connection. prepare has returned when it does.
-func castPlayConnection(conn net.Conn, url, contentType string, ringFor time.Duration, prepare func()) error {
+func castPlayMedia(conn net.Conn, media castSound, ringFor time.Duration, prepare func()) error {
 	var writing sync.Mutex
 	send := func(destination, namespace string, payload map[string]any) error {
 		writing.Lock()
@@ -203,8 +216,8 @@ func castPlayConnection(conn net.Conn, url, contentType string, ringFor time.Dur
 	loadMedia := func() error {
 		request++
 		load := map[string]any{"type": "LOAD", "requestId": request, "autoplay": true, "currentTime": 0,
-			"media": map[string]any{"contentId": url, "contentType": contentType, "streamType": "BUFFERED",
-				"metadata": map[string]any{"metadataType": 0, "title": "Timer"}}}
+			"media": map[string]any{"contentId": media.URL, "contentType": media.ContentType, "streamType": "BUFFERED",
+				"metadata": map[string]any{"metadataType": 0, "title": media.Title}}}
 		return send(transport, castMedia, load)
 	}
 	if e := loadMedia(); e != nil {
@@ -229,9 +242,18 @@ func castPlayConnection(conn net.Conn, url, contentType string, ringFor time.Dur
 				switch status["playerState"] {
 				case "PLAYING", "BUFFERING", "PAUSED":
 					played = true
+					if status["playerState"] == "PLAYING" && media.Started != nil {
+						media.Started()
+						media.Started = nil
+					}
 				case "IDLE":
 					switch status["idleReason"] {
 					case "FINISHED":
+						if media.Started != nil {
+							// A short sound may finish without a PLAYING report.
+							media.Started()
+							media.Started = nil
+						}
 						if !time.Now().Before(until) {
 							return nil
 						}

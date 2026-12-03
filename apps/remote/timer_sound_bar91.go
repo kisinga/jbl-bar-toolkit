@@ -18,8 +18,10 @@ const (
 	timerSoundGateWait = 10 * time.Second // another control running when a timer rings
 )
 
-// timerSoundBusy plays one sound at a time: timers ending together ring once.
-var timerSoundBusy sync.Mutex
+// castSoundBusy plays one sound at a time through the bar's Cast receiver:
+// timers ending together ring once, and an announcement (announce.go) holds
+// it while it plays and while it puts the bar back.
+var castSoundBusy sync.Mutex
 
 // watchingTV: the bar is on with a TV or HDMI source (a film may be playing).
 func watchingTV(s state) bool {
@@ -43,10 +45,10 @@ func restoreAction(input string) string {
 // o.RingFor has passed or ctx ends (the timer was stopped), then puts the bar
 // back as it was: volume and mute, then standby or its previous source.
 func (r *remote) playTimerSound(ctx context.Context, o timerSoundOptions) {
-	if r.device == nil || o.Mode == timerSoundOff || !timerSoundBusy.TryLock() {
+	if r.device == nil || o.Mode == timerSoundOff || !castSoundBusy.TryLock() {
 		return
 	}
-	defer timerSoundBusy.Unlock()
+	defer castSoundBusy.Unlock()
 	before := r.device.snapshot()
 	if !before.Available {
 		return
@@ -141,8 +143,11 @@ func sleepCtx(ctx context.Context, d time.Duration) {
 	}
 }
 
-// barRestoreOps puts the bar back after the timer sound; tests replace its ends.
+// barRestoreOps puts the bar back after the timer sound or an announcement;
+// tests replace its ends.
 type barRestoreOps struct {
+	// what names the sound in the messages: "the timer sound" when empty.
+	what     string
 	hold     func(context.Context) (release func(), report func(string), ok bool)
 	volume   func(context.Context)
 	snapshot func() state
@@ -159,6 +164,10 @@ const timerRestoreSettle = 6 * time.Second
 // a key can be refused (the wake automation, "busy"), or not taken; so it
 // checks the result and tries again until ctx ends. It reports success.
 func (o barRestoreOps) restore(ctx context.Context, action, input string) bool {
+	what := o.what
+	if what == "" {
+		what = "the timer sound"
+	}
 	volumeDone := false
 	for ctx.Err() == nil {
 		release, report, ok := o.hold(ctx)
@@ -166,22 +175,23 @@ func (o barRestoreOps) restore(ctx context.Context, action, input string) bool {
 			return false
 		}
 		if !volumeDone {
-			report("Putting the bar back after the timer sound")
+			report("Putting the bar back after " + what)
 			o.volume(ctx)
 			volumeDone = true
 		}
 		now := o.snapshot()
 		var key string
-		// Only from the chime's own state: a source the owner picked during
-		// the chime (to watch TV, say) is theirs, and the bar stays on it.
-		ours := now.Input == "Chromecast" || now.Input == input
+		// Only from the sound's own state: a source the owner picked during
+		// the sound (to watch TV, say), or another Cast app started since
+		// (music from a phone), is theirs, and the bar stays on it.
+		ours := (now.Input == "Chromecast" && !otherCastApp(now)) || now.Input == input
 		switch {
 		case !ours:
 		case action == "power" && now.Power == "On":
-			report("Returning to standby after the timer sound")
+			report("Returning to standby after " + what)
 			key = "power"
 		case action != "" && action != "power" && now.Power == "On" && now.Input != input:
-			report("Returning to " + input + " after the timer sound")
+			report("Returning to " + input + " after " + what)
 			key = action
 		}
 		if key == "" {
@@ -191,7 +201,7 @@ func (o barRestoreOps) restore(ctx context.Context, action, input string) bool {
 		err := o.action(ctx, key)
 		release()
 		if err != nil {
-			displayLog("Timer sound: putting the bar back (%s): %v; trying again", key, err)
+			displayLog("Putting the bar back after %s (%s): %v; trying again", what, key, err)
 			o.sleep(ctx, time.Second)
 			continue
 		}
@@ -199,6 +209,10 @@ func (o barRestoreOps) restore(ctx context.Context, action, input string) bool {
 	}
 	return false
 }
+
+// holdForPoll: how often holdFor tries the gate again. Short, so that an
+// announcement starts as soon as the request that queued it has returned.
+const holdForPoll = 200 * time.Millisecond
 
 // holdFor takes the action gate, waiting up to limit while another control
 // runs; it gives up when ctx ends.
@@ -210,10 +224,23 @@ func (r *remote) holdFor(ctx context.Context, action string, limit time.Duration
 		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(time.Second):
+		case <-time.After(holdForPoll):
 		}
 	}
 	return nil, nil, false
+}
+
+// otherCastApp: the bar plays another Cast app than the one the remote
+// launched (Default Media Receiver), such as music cast from a phone.
+func otherCastApp(s state) bool {
+	if s.Streaming == nil || s.Streaming.Cast == nil {
+		return false
+	}
+	c := s.Streaming.Cast
+	if c.AppID == "" || c.AppID == castDefaultReceiver {
+		return false
+	}
+	return c.PlayerState == "PLAYING" || c.PlayerState == "BUFFERING" || c.PlayerState == "PAUSED"
 }
 
 func (r *remote) waitPowerOn(ctx context.Context, limit time.Duration) {
@@ -252,7 +279,7 @@ func (v volumeOps) raise(ctx context.Context, minimum int) volumeChange {
 		change.unmuted = true
 		f := false
 		if _, err := v.control(ctx, castControlRequest{Action: "mute", Muted: &f}); err != nil {
-			displayLog("Timer sound: could not unmute: %v", err)
+			displayLog("Sound volume: could not unmute: %v", err)
 		}
 	}
 	if s.Volume != nil && int(*s.Volume) < minimum {
@@ -270,7 +297,7 @@ func (v volumeOps) restore(ctx context.Context, change volumeChange) {
 	if change.unmuted {
 		t := true
 		if _, err := v.control(ctx, castControlRequest{Action: "mute", Muted: &t}); err != nil {
-			displayLog("Timer sound: could not mute again: %v", err)
+			displayLog("Sound volume: could not mute again: %v", err)
 		}
 	}
 }
@@ -282,7 +309,7 @@ func (v volumeOps) set(ctx context.Context, target int) bool {
 	for try := 0; try < 3 && ctx.Err() == nil; try++ {
 		l := min(max(level, 0), 1)
 		if _, err := v.control(ctx, castControlRequest{Action: "volume", Level: &l}); err != nil {
-			displayLog("Timer sound: volume: %v", err)
+			displayLog("Sound volume: %v", err)
 			return false
 		}
 		time.Sleep(v.settle)
@@ -344,6 +371,12 @@ func castPlayServed(parent context.Context, sound []byte, contentType string, ri
 }
 
 func castPlayOnce(ctx context.Context, url, contentType string, ringFor time.Duration, prepare func()) error {
+	return castPlayURL(ctx, castSound{URL: url, ContentType: contentType, Title: "Timer"}, ringFor, prepare)
+}
+
+// castPlayURL plays media through the bar's own Cast receiver
+// (127.0.0.1:8009); ctx bounds the whole playback.
+func castPlayURL(ctx context.Context, media castSound, ringFor time.Duration, prepare func()) error {
 	raw, e := (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "tcp", "127.0.0.1:8009")
 	if e != nil {
 		return fmt.Errorf("Cast receiver unavailable: %w", e)
@@ -358,5 +391,5 @@ func castPlayOnce(ctx context.Context, url, contentType string, ringFor time.Dur
 	if e := conn.HandshakeContext(ctx); e != nil {
 		return fmt.Errorf("Cast TLS: %w", e)
 	}
-	return castPlayConnection(conn, url, contentType, ringFor, prepare)
+	return castPlayMedia(conn, media, ringFor, prepare)
 }

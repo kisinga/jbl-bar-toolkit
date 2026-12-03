@@ -647,6 +647,9 @@ func (r *remote) monitorFrontEQ(ctx context.Context) {
 			}
 			if d.eq.active {
 				d.followFrontEQ(c, report)
+			} else if d.announcing.Load() {
+				// Applied again once the announcement is over.
+				d.eq.keepStable = 0
 			} else {
 				d.keepFrontEQ(c, report)
 			}
