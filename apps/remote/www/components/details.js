@@ -19,12 +19,22 @@ export function createDetails(root) {
     if (value.startsWith('PROCESS_')) return 'Starting the watcher';
     return 'Check automation logs';
   }
+  // ready: the remote's readiness (on and settled, or what is still pending).
+  const parts = {mode:'sound mode starting', wake:'mode check after wake', control:'a control', announcement:'an announcement', timer_sound:'a timer chime', eq:'Front EQ', center:'center level', bass:'bass offset', settling:'settling'};
+  const named = list => (list || []).map(part => parts[part] || part).join(', ');
+  function readyText(ready) {
+    if (ready.ready) return 'Yes' + (ready.after_play?.length ? ' · once audio plays: ' + named(ready.after_play) : '');
+    if ((ready.pending || []).includes('power')) return 'No: in standby';
+    return 'Not yet: ' + named(ready.pending);
+  }
   return {render({state:s}){
     $('device-name').textContent = s.bluetooth?.name || 'Not reported';
     $('device-uptime').textContent = Number.isFinite(s.uptime) && s.uptime > 0 ? Math.floor(s.uptime / 86400) + 'd ' + Math.floor(s.uptime / 3600) % 24 + 'h ' + Math.floor(s.uptime / 60) % 60 + 'm' : 'Not reported';
     // With smart_mode_memory, also say which mode the next wake restores.
     const mode = ['Standard','Smart'].includes(s.automation?.remembered_mode) ? s.automation.remembered_mode : '';
     $('device-automation').textContent = s.automation?.enabled ? (s.automation.error || watcherName(s.automation.status, mode) + (mode ? ' · next wake: ' + mode : '')) : watcherName(s.watcher, '');
+    $('ready-row').hidden = !s.ready;
+    if (s.ready) $('device-ready').textContent = readyText(s.ready);
     const cast = s.streaming?.cast;
     const gains = [cast?.low_shelf_gain, cast?.high_shelf_gain];
     const hasGains = gains.every(Number.isFinite);

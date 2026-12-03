@@ -316,6 +316,7 @@ func eqFollowKey(n eqNativeState, readErr error) string {
 // monitor tick. Callers hold d.mu; report names the re-apply while it runs.
 func (d *device) keepFrontEQ(ctx context.Context, report func(string)) {
 	m := &d.eq
+	m.keepDue = false
 	if !m.keep || m.active || m.problem != "" || !d.powerOn() || controlBusy() || !d.idleKeys() || d.smartModeNow() {
 		m.keepStable = 0
 		return
@@ -330,6 +331,7 @@ func (d *device) keepFrontEQ(ctx context.Context, report func(string)) {
 		return
 	}
 	if m.keepStable++; m.keepStable < eqKeepStable {
+		m.keepDue = true
 		return
 	}
 	m.keepStable = 0
@@ -437,7 +439,7 @@ func (d *device) keepFrontEQGains(g [5]float64) {
 
 func (d *device) forgetKeptFrontEQ() {
 	m := &d.eq
-	m.kept, m.keep, m.keepBlocked, m.keepStable, m.undo = [5]float64{}, false, "", 0, nil
+	m.kept, m.keep, m.keepBlocked, m.keepStable, m.keepDue, m.undo = [5]float64{}, false, "", 0, false, nil
 	if e := clearKeptEQ(eqKeepPath); e != nil {
 		log.Printf("Front EQ: cannot remove the kept EQ: %v", e)
 	}

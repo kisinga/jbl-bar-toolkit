@@ -165,6 +165,17 @@ try {
   state.automation={enabled:true,engine:'go',status:'AUTOMATION_FAILED',error:'Automatic retry stopped'};
   await page.waitForFunction(()=>document.querySelector('#device-automation').textContent==='Automatic retry stopped');
   check(true,'automation failure shows its reason instead of claiming Standard selected');
+  check(await page.locator('#ready-row').evaluate(el=>el.hidden),'no settled row on a remote without readiness');
+  state.ready={ready:false,pending:['wake','eq']};
+  await page.waitForFunction(()=>document.querySelector('#device-ready').textContent==='Not yet: mode check after wake, Front EQ');
+  check(await page.locator('#ready-row').evaluate(el=>!el.hidden),'what the bar still does after wake is listed');
+  state.ready={ready:true,after_play:['eq'],since_ms:1};
+  await page.waitForFunction(()=>document.querySelector('#device-ready').textContent==='Yes · once audio plays: Front EQ');
+  check(true,'a settled bar says what still happens once audio plays');
+  state.ready={ready:false,pending:['power']};
+  await page.waitForFunction(()=>document.querySelector('#device-ready').textContent==='No: in standby');
+  check(true,'standby is not settled');
+  delete state.ready;
   state.automation={enabled:true,engine:'go',status:'ANNOUNCE_WAKE'};
   await page.waitForFunction(()=>document.querySelector('#device-automation').textContent==='Woken by an announcement: mode left as it is');
   check(true,'a wake by an announcement says the mode is left as it is');
