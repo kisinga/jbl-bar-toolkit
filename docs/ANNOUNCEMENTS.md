@@ -84,6 +84,9 @@ without `announce`), and a `jbl_bar_91.announce` service with the parameters
 above. A voice satellite that plays its answers on a speaker only needs that
 entity as its target.
 
+While an announcement runs, the state's [`ready`](READINESS.md) lists
+`announcement` as pending.
+
 ## Limits
 
 - Launching the receiver ends another Cast app (music cast from a phone); it

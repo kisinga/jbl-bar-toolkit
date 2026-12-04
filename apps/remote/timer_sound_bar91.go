@@ -49,6 +49,8 @@ func (r *remote) playTimerSound(ctx context.Context, o timerSoundOptions) {
 		return
 	}
 	defer castSoundBusy.Unlock()
+	r.timerSounding.Store(true)
+	defer r.timerSounding.Store(false)
 	before := r.device.snapshot()
 	if !before.Available {
 		return

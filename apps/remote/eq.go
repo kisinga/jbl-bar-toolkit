@@ -95,7 +95,10 @@ type eqController struct {
 	kept                                         [5]float64
 	levels                                       eqLevels
 	keepStable                                   int
-	keepBlocked, lastNote                        string
+	// keepDue: the kept EQ is about to be applied again (the keeper counts
+	// its stable passes); readiness.go reports it pending.
+	keepDue               bool
+	keepBlocked, lastNote string
 	// followBlocked is the native state on which the monitor's last reset
 	// failed: it is not retried (nor reported) until that state changes.
 	followBlocked string
@@ -646,10 +649,11 @@ func (r *remote) monitorFrontEQ(ctx context.Context) {
 				d.loadKeptFrontEQ()
 			}
 			if d.eq.active {
+				d.eq.keepDue = false
 				d.followFrontEQ(c, report)
 			} else if d.announcing.Load() {
 				// Applied again once the announcement is over.
-				d.eq.keepStable = 0
+				d.eq.keepStable, d.eq.keepDue = 0, false
 			} else {
 				d.keepFrontEQ(c, report)
 			}

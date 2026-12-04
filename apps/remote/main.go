@@ -53,33 +53,38 @@ type bluetoothState struct {
 	Audio        string `json:"audio,omitempty"`
 }
 type state struct {
-	BassOffset    *bassOffsetState `json:"-"`
-	Extensions    map[string]any   `json:"extensions,omitempty"`
-	Automation    *automationState `json:"automation,omitempty"`
-	EQ            *frontEQState    `json:"eq,omitempty"`
-	System        *systemState     `json:"system,omitempty"`
-	Hostname      string           `json:"hostname,omitempty"`
-	MediaControls []string         `json:"media_controls,omitempty"`
-	Revision      uint64           `json:"revision"`
-	Sound         *soundState      `json:"sound,omitempty"`
-	Setup         *setupState      `json:"setup,omitempty"`
-	Control       *server.Control  `json:"control,omitempty"` // server-owned: the control holding the gate
-	Streaming     *streamState     `json:"streaming,omitempty"`
-	SourceState   *uint32          `json:"source_state,omitempty"`
-	WiFi          wifiState        `json:"wifi"`
-	Ethernet      ethernetState    `json:"ethernet"`
-	Bluetooth     *bluetoothState  `json:"bluetooth,omitempty"`
-	Available     bool             `json:"available"`
-	Error         string           `json:"error,omitempty"`
-	Power         string           `json:"power"`
-	Mode          string           `json:"mode"`
-	Volume        *uint32          `json:"volume,omitempty"`
-	Muted         *bool            `json:"muted,omitempty"`
-	Source        *uint32          `json:"source,omitempty"`
-	Input         string           `json:"input"`
-	Uptime        int64            `json:"uptime"`
-	Watcher       string           `json:"watcher"`
-	CSRF          string           `json:"csrf"`
+	BassOffset *bassOffsetState `json:"-"`
+	Extensions map[string]any   `json:"extensions,omitempty"`
+	Automation *automationState `json:"automation,omitempty"`
+	// Ready: whether the bar is on and settled (readiness.go).
+	Ready *readyState `json:"ready,omitempty"`
+	// readyPending and readyAfterPlay are the bar's own parts of Ready,
+	// read with the rest of the snapshot.
+	readyPending, readyAfterPlay []string
+	EQ                           *frontEQState   `json:"eq,omitempty"`
+	System                       *systemState    `json:"system,omitempty"`
+	Hostname                     string          `json:"hostname,omitempty"`
+	MediaControls                []string        `json:"media_controls,omitempty"`
+	Revision                     uint64          `json:"revision"`
+	Sound                        *soundState     `json:"sound,omitempty"`
+	Setup                        *setupState     `json:"setup,omitempty"`
+	Control                      *server.Control `json:"control,omitempty"` // server-owned: the control holding the gate
+	Streaming                    *streamState    `json:"streaming,omitempty"`
+	SourceState                  *uint32         `json:"source_state,omitempty"`
+	WiFi                         wifiState       `json:"wifi"`
+	Ethernet                     ethernetState   `json:"ethernet"`
+	Bluetooth                    *bluetoothState `json:"bluetooth,omitempty"`
+	Available                    bool            `json:"available"`
+	Error                        string          `json:"error,omitempty"`
+	Power                        string          `json:"power"`
+	Mode                         string          `json:"mode"`
+	Volume                       *uint32         `json:"volume,omitempty"`
+	Muted                        *bool           `json:"muted,omitempty"`
+	Source                       *uint32         `json:"source,omitempty"`
+	Input                        string          `json:"input"`
+	Uptime                       int64           `json:"uptime"`
+	Watcher                      string          `json:"watcher"`
+	CSRF                         string          `json:"csrf"`
 }
 type device struct {
 	// ownKeyUntil (Unix ns): the remote sent a key, which raises the bar's key
@@ -118,6 +123,10 @@ type remote struct {
 	announceWake atomic.Bool
 	// announcer plays announcements through the bar's Cast receiver.
 	announcer *announcer
+	// timerSounding: a timer chime rings (readiness.go).
+	timerSounding atomic.Bool
+	// ready holds since when nothing has been pending (readiness.go).
+	ready readinessTracker
 	// rebootRun replaces the restart in tests (reboot_bar91.go).
 	rebootRun     func() error
 	http          *server.Server[state]
@@ -146,6 +155,7 @@ type nativeControls interface {
 
 func (r *remote) snapshot() state { return r.decorate(r.backend.snapshot()) }
 func (r *remote) decorate(s state) state {
+	s.Ready = r.readiness(s, time.Now())
 	values := r.extensions.State(s)
 	if len(values) != 0 {
 		merged := make(map[string]any, len(values)+len(s.Extensions))
@@ -485,6 +495,7 @@ func (d *device) snapshotCurrent() state {
 	}
 	s.MediaControls = mediaCommands(s)
 	s.EQ = d.frontEQStatus(s)
+	s.readyPending, s.readyAfterPlay = d.readyParts(s)
 	return s
 }
 func (d *device) snapshot() state { d.mu.Lock(); defer d.mu.Unlock(); return d.snapshotLocked() }

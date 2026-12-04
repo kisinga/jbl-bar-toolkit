@@ -39,7 +39,7 @@ otherwise use **USB setup**. Existing settings and keys are retained.
 
 - Volume, source, playback and speaker levels from a browser.
 - Standard/Smart Mode, dialogue boost, Front EQ and experimental bass offset.
-- Experimental [timers](docs/TIMERS.md), [display messages and clock](docs/DISPLAY_MESSAGES.md), [announcements](docs/ANNOUNCEMENTS.md) (a voice assistant's answers without cuts).
+- Experimental [timers](docs/TIMERS.md), [display messages and clock](docs/DISPLAY_MESSAGES.md), [announcements](docs/ANNOUNCEMENTS.md) (a voice assistant's answers without cuts), and a [readiness signal](docs/READINESS.md) for automations.
 
 Controls explain availability for the current playback route. More details:
 [sound and control reference](docs/models/bar91/STANDALONE.md#local-browser-remote) ·
