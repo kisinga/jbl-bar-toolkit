@@ -31,6 +31,10 @@ type State interface {
 
 // Command keeps gains_db and value for the existing v1 request contracts.
 // Model-specific interpretation belongs to the backend.
+// maxCommandBytes bounds a control request: an announcement carries the
+// address of its sound (up to 1 KiB).
+const maxCommandBytes = 2048
+
 type Command struct {
 	Action     string          `json:"action"`
 	Parameters json.RawMessage `json:"parameters,omitempty"`
@@ -186,7 +190,7 @@ func (r *Server[S]) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 			return
 		}
 		var request Command
-		dec := json.NewDecoder(http.MaxBytesReader(w, q.Body, 256))
+		dec := json.NewDecoder(http.MaxBytesReader(w, q.Body, maxCommandBytes))
 		dec.DisallowUnknownFields()
 		if e := dec.Decode(&request); e != nil {
 			http.Error(w, "Invalid control request", 400)

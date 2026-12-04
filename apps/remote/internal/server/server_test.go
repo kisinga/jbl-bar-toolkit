@@ -49,6 +49,10 @@ func TestForeignBackendUsesSharedSecurityAndAssets(t *testing.T) {
 		{"POST", "/api/action", `{"action":"mute"} {}`, "192.168.50.2", app.Token(), "", 400},
 		{"POST", "/api/action", `{"action":"mute","exec":"id"}`, "192.168.50.2", app.Token(), "", 400},
 		{"POST", "/api/action", `{"action":"mute","value":1}`, "192.168.50.2", app.Token(), "", 409},
+		// An announcement's address fits (decoded, then refused by this backend);
+		// a request over 2 KiB does not.
+		{"POST", "/api/action", `{"action":"announce","parameters":{"url":"http://h/` + strings.Repeat("a", 1400) + `"}}`, "192.168.50.2", app.Token(), "", 409},
+		{"POST", "/api/action", `{"action":"announce","parameters":{"url":"http://h/` + strings.Repeat("a", 2100) + `"}}`, "192.168.50.2", app.Token(), "", 400},
 		{"GET", "/favicon.svg", "", "192.168.50.2", "", "", 200},
 		{"GET", "/components/sound.js", "", "192.168.50.2", "", "", 200},
 		{"GET", "/components/../private.json", "", "192.168.50.2", "", "", 404},

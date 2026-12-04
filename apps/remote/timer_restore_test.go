@@ -94,7 +94,7 @@ func TestTimerWakeLeavesTheModeAlone(t *testing.T) {
 	var w wakeTracker
 	s := wakeSample{identity: "native:1", power: 1, system: 0, mode: 3, source: 2, idle: true}
 	w.observeFor(s, false)
-	w.handled, w.timer = true, true // as the loop does while the timer sound runs
+	w.handled, w.quiet = true, "TIMER_WAKE" // as the loop does while the timer sound runs
 	for i := 0; i < 70; i++ {
 		if status, apply := w.observeFor(s, false); status != "TIMER_WAKE" || apply {
 			t.Fatalf("%s %v", status, apply)

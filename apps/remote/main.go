@@ -84,7 +84,11 @@ type state struct {
 type device struct {
 	// ownKeyUntil (Unix ns): the remote sent a key, which raises the bar's key
 	// flag like a press on the JBL remote, until about then.
-	ownKeyUntil       atomic.Int64
+	ownKeyUntil atomic.Int64
+	// announcing: an announcement plays, or waits to put the bar back. The
+	// kept Front EQ is not applied again meanwhile: its mute would cut the
+	// sound (announce.go).
+	announcing        atomic.Bool
 	automation        *automationState
 	automationRunning bool
 	// manualModes counts Standard/Smart selections not made by the automation;
@@ -109,6 +113,11 @@ type remote struct {
 	// timerWake: the timer sound woke the bar from standby and will put it
 	// back; the wake automation leaves the mode alone meanwhile (automation.go).
 	timerWake atomic.Bool
+	// announceWake: an announcement woke the bar from standby and will put
+	// it back; the wake automation leaves the mode alone meanwhile (announce.go).
+	announceWake atomic.Bool
+	// announcer plays announcements through the bar's Cast receiver.
+	announcer *announcer
 	// rebootRun replaces the restart in tests (reboot_bar91.go).
 	rebootRun     func() error
 	http          *server.Server[state]
