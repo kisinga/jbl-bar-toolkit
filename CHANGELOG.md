@@ -6,6 +6,7 @@ generated from that section plus the installation and recovery instructions.
 
 ## 0.3.0-dev.13
 
+- Let **Install / update everything** finish an update that failed partway. The failed update had already copied some new files to the bar, so every later update stopped with `UPDATE_RUNTIME_INTEGRITY_FAILED_NO_CHANGES`, and no USB action could recover without the original package. Update now continues when the toolkit is disabled and every changed file is identical to that file in the new package; any other change is still refused.
 - Let the remote turn the bar off and start Bluetooth pairing while a Front EQ cannot be reset, such as on HDMI Dolby or in Smart Mode, instead of refusing with "Custom EQ is still active on this input …".
 - Stop the web remote's log from filling the bar's storage: the log rotates past 512 KiB, keeping one earlier file, and display clock and waiting-message errors are written once instead of on every check.
 - Add **Cancel saved EQ**: while an EQ saved in standby, Smart Mode or on another audio route waits to be applied, the Save EQ button turns into Cancel saved EQ and goes back to the previous setting (new action `bar91.front-eq.cancel`).

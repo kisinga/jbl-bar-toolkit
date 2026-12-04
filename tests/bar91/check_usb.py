@@ -482,6 +482,14 @@ exit 0
                         (store / 'ssh-input/password.hash').write_text('invalid-hash')
                     if update_label == 'usb_update_runtime_corrupt':
                         with (remote / 'start.sh').open('a') as stream: stream.write('\n# corrupt\n')
+                    if update_label in ('usb_update_interrupted', 'usb_update_interrupted_foreign'):
+                        # An earlier update copied files from this package, then
+                        # failed and was recovered to DISABLED (issue #71).
+                        shutil.copyfile(usb / 'boot.sh', store / 'boot.sh')
+                        shutil.copyfile(usb / 'files/remote', remote / 'remote')
+                        (store / 'DISABLED').touch()
+                        if update_label == 'usb_update_interrupted_foreign':
+                            with (store / 'parse-config.awk').open('a') as stream: stream.write('\n# hand edit\n')
                     if update_label == 'usb_update_hook_changed':
                         hook.write_bytes(managed + b'# foreign hook\n')
                     if update_label == 'usb_update_start_failure':
@@ -503,6 +511,7 @@ exit 0
                     expected_failures = {
                         'usb_update_bad_credentials':'UPDATE_SSH_CREDENTIALS_INVALID_NO_CHANGES',
                         'usb_update_runtime_corrupt':'UPDATE_RUNTIME_INTEGRITY_FAILED_NO_CHANGES',
+                        'usb_update_interrupted_foreign':'UPDATE_RUNTIME_INTEGRITY_FAILED_NO_CHANGES',
                         'usb_update_hook_changed':'STARTUP_HOOK_CHANGED_PRESERVED',
                         'usb_update_preflight_failure':'PREFLIGHT_FAILED_CHECK_FIRMWARE_STORAGE_AND_NATIVE_SSH',
                         'usb_update_bad_usb':'PACKAGE_INTEGRITY_FAILED',
@@ -513,6 +522,9 @@ exit 0
                         assert result.returncode != 0 and status == expected_failures[update_label], (status,(usb / 'setup.log').read_text())
                         if update_label == 'usb_update_start_failure':
                             assert (store / 'DISABLED').exists() and hook.read_bytes() == original
+                        elif update_label == 'usb_update_interrupted_foreign':
+                            assert (store / 'DISABLED').exists()
+                            assert (store / 'package.manifest').read_bytes() != (usb / 'SHA256SUMS').read_bytes()
                         else:
                             assert (remote / 'remote.pid').read_bytes() == old_pid
                             assert not (store / 'DISABLED').exists()
@@ -667,7 +679,7 @@ exit 0
     scenario('fresh_reinstall_preflight_failure', config=changed(action='reinstall'), migration='complete', fail='preflight')
     scenario('fresh_reinstall_install_failure_recovery', config=changed(action='reinstall'), migration='complete', fail='ssh')
     scenario('automatic_clean_update', config=changed(action='update',ssh='false'))
-    for update in ('complete','runtime_corrupt','hook_changed','bad_usb','bad_credentials','preflight_failure','start_failure'):
+    for update in ('complete','runtime_corrupt','interrupted','interrupted_foreign','hook_changed','bad_usb','bad_credentials','preflight_failure','start_failure'):
         scenario('usb_update_' + update, config=changed(ssh='true'))
     for update in ('complete','runtime_corrupt','hook_changed','bad_usb','bad_credentials','preflight_failure','start_failure','listener_missing'):
         scenario('ssh_update_' + update, config=changed(ssh='true'))

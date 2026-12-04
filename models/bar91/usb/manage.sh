@@ -34,6 +34,25 @@ export_logs() {
     [ ! -f "$REMOTE_STORE/remote.log" ] || atomic_copy "$REMOTE_STORE/remote.log" "$USB/logs/remote.log" || return 1
     [ ! -f "$REMOTE_STORE/remote.log.1" ] || atomic_copy "$REMOTE_STORE/remote.log.1" "$USB/logs/remote.log.1" || return 1
 }
+interrupted_update_only() {
+    # An update that fails after copying files is recovered to DISABLED with
+    # some runtime files already equal to this package's. Accept exactly that:
+    # any other difference from the runtime manifest is still refused.
+    [ -e "$STORE/DISABLED" ] && regular "$STORE/runtime.manifest" || return 1
+    while read -r digest path; do
+        regular "$path" || return 1
+        current=$("$BB" sha256sum "$path") || return 1
+        [ "${current%% *}" != "$digest" ] || continue
+        case "$path" in
+            "$STORE/common.sh"|"$STORE/boot.sh"|"$STORE/parse-config.awk") expected=$USB/${path##*/};;
+            "$SSH_STORE"/*.sh) expected=$USB/files/ssh/${path##*/};;
+            "$REMOTE_STORE/remote") expected=$USB/files/remote;;
+            "$REMOTE_STORE/start.sh") expected=$USB/files/remote-start.sh;;
+            *) return 1;;
+        esac
+        regular "$expected" && "$BB" cmp -s "$path" "$expected" || return 1
+    done < "$STORE/runtime.manifest"
+}
 (cd "$USB" && "$BB" sha256sum -c SHA256SUMS) >/dev/null 2>&1 || finish PACKAGE_INTEGRITY_FAILED 1
 "$BB" awk -f "$USB/parse-config.awk" "$USB/config.txt" > "$LOCK/plan" || finish CONFIG_INVALID 1
 . "$LOCK/plan" || finish CONFIG_INVALID 1
@@ -44,7 +63,7 @@ if [ -e "$STORE" ] || [ -L "$STORE" ]; then
     [ -z "$("$BB" find "$STORE" -type l)" ] || finish TOOLKIT_SYMLINK_CONFLICT 1
     if [ "$ACTION" = update ]; then
         # Validate the current installation before stopping or replacing anything.
-        runtime_integrity >/dev/null 2>&1 || finish UPDATE_RUNTIME_INTEGRITY_FAILED_NO_CHANGES 1
+        runtime_integrity >/dev/null 2>&1 || interrupted_update_only || finish UPDATE_RUNTIME_INTEGRITY_FAILED_NO_CHANGES 1
         if "$BB" cmp -s "$STORE/package.manifest" "$USB/SHA256SUMS" && [ ! -e "$STORE/DISABLED" ]; then
             export_logs || finish LOG_EXPORT_FAILED 1
             finish ALREADY_INSTALLED_LOGS_EXPORTED 0
