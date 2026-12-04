@@ -485,8 +485,10 @@ exit 0
                     if update_label in ('usb_update_interrupted', 'usb_update_interrupted_foreign'):
                         # An earlier update copied files from this package, then
                         # failed and was recovered to DISABLED (issue #71).
-                        shutil.copyfile(usb / 'boot.sh', store / 'boot.sh')
-                        shutil.copyfile(usb / 'files/remote', remote / 'remote')
+                        # Replace by rename like atomic_copy: the old remote is still running.
+                        for source, target in ((usb / 'boot.sh', store / 'boot.sh'), (usb / 'files/remote', remote / 'remote')):
+                            shutil.copy2(source, target.with_name(target.name + '.fixture'))
+                            os.replace(target.with_name(target.name + '.fixture'), target)
                         (store / 'DISABLED').touch()
                         if update_label == 'usb_update_interrupted_foreign':
                             with (store / 'parse-config.awk').open('a') as stream: stream.write('\n# hand edit\n')
