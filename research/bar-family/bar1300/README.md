@@ -1,5 +1,10 @@
 # Bar 1300 hardware work
 
+On 2026-11-08 the owner confirmed physical access to a JBL BAR 1300, with no X
+or MK2 suffix, and requested USB-first investigation without requiring an IP
+address. Installed firmware remains unknown. See [USB investigation](USB.md) and
+[ADB firmware findings](ADB-FINDINGS.md).
+
 Bar 1300 is the next target. The project owner reports a tester who owned the
 device in 2023, with a conventional rather than capsule-shaped subwoofer. This
 identifies the original generation from the reported timeline; exact 1300 versus

@@ -1,20 +1,41 @@
 {
   "schema": 1,
   "recorded_on": "2026-11-03",
-  "scope": "Target context from the project owner's recollection; not a hardware capture",
+  "scope": "Owner-reported identity and physical access; not a hardware capture",
   "reported": {
     "tester_has_device": true,
     "owned_by_year": 2023,
-    "subwoofer_capsule_shaped": false
+    "subwoofer_capsule_shaped": false,
+    "owner_has_physical_device": true,
+    "product_name": "JBL BAR 1300",
+    "variant_x": false,
+    "variant_mk2": false,
+    "adb_sequence_display": "NO ADBTOGGLE_FLAG",
+    "adb_sequence_observed_on": "2026-11-08",
+    "usb_inserted_and_returned": true
   },
   "inferred_generation": "original",
-  "exact_variant": null,
+  "exact_variant": "BAR 1300",
   "installed_firmware": null,
   "network_address": null,
-  "hardware_session_run": false,
+  "hardware_session_run": true,
   "next_evidence": [
-    "Model/model code from the product label",
-    "Installed software version from JBL One Product Information",
-    "Read-only getter observations compared with stock app/display state"
-  ]
+    "Installed software version, if available without network access",
+    "USB mount/update/diagnostic entry-point evidence for the original BAR 1300",
+    "First USB hardware observations; no installation route qualified"
+  ],
+  "owner_confirmation_on": "2026-11-08",
+  "investigation_assumptions": {
+    "recorded_on": "2026-11-08",
+    "firmware": "25.52.31.80.00",
+    "basis": "Owner requested assuming latest original-generation firmware; installed version remains unobserved",
+    "latest_image_acquired": false
+  },
+  "network_discovery": {
+    "observed_on": "2026-11-08",
+    "scope": "Mac current directly connected IPv4 subnet; mDNS, SSDP and TCP ports 59152/8009",
+    "matching_device_found": false,
+    "getters_run": false,
+    "limitation": "No match does not prove absence or unsupported interfaces; network membership and isolation remain unverified"
+  }
 }
